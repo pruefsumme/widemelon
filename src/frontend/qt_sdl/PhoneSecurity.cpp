@@ -28,9 +28,17 @@ bool constantTimeEqual(const QByteArray& left, const QByteArray& right)
     }
     return difference == 0;
 }
+
+bool isReusableCode(const QString& code, int digits)
+{
+    if (code.size() != digits) return false;
+    for (const QChar character : code)
+        if (!character.isDigit()) return false;
+    return true;
+}
 }
 
-void PhonePairingCredentials::regenerate(bool shortCode)
+void PhonePairingCredentials::regenerate(bool shortCode, const QString& reusableCode)
 {
     clear();
     quint32 words[8];
@@ -38,13 +46,18 @@ void PhonePairingCredentials::regenerate(bool shortCode)
     secretValue = QByteArray(reinterpret_cast<const char*>(words), sizeof(words))
         .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
 
-    const quint64 range = shortCode ? 1000000ULL : 10000000000ULL;
-    constexpr quint64 maximum = std::numeric_limits<quint64>::max();
-    const quint64 limit = maximum - (maximum % range);
-    quint64 randomValue;
-    do randomValue = QRandomGenerator::system()->generate64(); while (randomValue >= limit);
     const int digits = shortCode ? 6 : 10;
-    codeValue = QString("%1").arg(randomValue % range, digits, 10, QLatin1Char('0'));
+    if (isReusableCode(reusableCode, digits))
+        codeValue = reusableCode;
+    else
+    {
+        const quint64 range = shortCode ? 1000000ULL : 10000000000ULL;
+        constexpr quint64 maximum = std::numeric_limits<quint64>::max();
+        const quint64 limit = maximum - (maximum % range);
+        quint64 randomValue;
+        do randomValue = QRandomGenerator::system()->generate64(); while (randomValue >= limit);
+        codeValue = QString("%1").arg(randomValue % range, digits, 10, QLatin1Char('0'));
+    }
     secretHash = hash(secretValue);
     codeHash = hash(codeValue.toUtf8());
 }

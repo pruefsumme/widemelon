@@ -39,6 +39,8 @@ struct PhoneBridgeSettings
     bool fileLog = false;
     bool synchronousCapture = false;
     bool shortPairingCode = false;
+    bool reuseLastPairingCode = true;
+    QString lastPairingCode;
     QString layoutJson;
 };
 
@@ -150,7 +152,7 @@ private:
     bool peerAllowed(const QHostAddress& peer) const;
     bool authenticationTemporarilyBlocked(const QHostAddress& peer, qint64 now);
     void recordAuthenticationFailure(const QHostAddress& peer, qint64 now);
-    void generatePairingCredentials();
+    void generatePairingCredentials(bool reuseLastCode);
     void clearPairingCredentials();
     void handleTextMessage(const QString& message);
     void encodedFrameReady(quint32 generation, quint32 sequence, const QByteArray& jpeg, double deliveryMs);

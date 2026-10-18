@@ -48,6 +48,7 @@ private:
     QCheckBox* fileLog;
     QCheckBox* synchronousCapture;
     QCheckBox* shortPairingCode;
+    QCheckBox* reuseLastPairingCode;
     QCheckBox* testPattern;
     QLabel* status;
     QLabel* address;
