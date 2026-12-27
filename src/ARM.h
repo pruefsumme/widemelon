@@ -310,8 +310,8 @@ public:
     void UpdateDTCMSetting();
     void UpdateITCMSetting();
 
-    void UpdatePURegion(u32 n);
-    void UpdatePURegions(bool update_all);
+    void UpdatePURegion(u32 n, bool log = true);
+    void UpdatePURegions(bool update_all, bool log = true);
 
     u32 RandomLineIndex();
 

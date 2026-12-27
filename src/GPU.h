@@ -839,15 +839,26 @@ public:
     virtual void Reset() = 0;
     virtual void Stop() = 0;
 
-    virtual void PreSavestate() {}
-    virtual void PostSavestate() {}
+    virtual void PreSavestate(bool saving) {}
+    virtual void PostSavestate(bool saving) {}
 
     virtual void SetRenderSettings(RendererSettings& settings) = 0;
 
     virtual void DrawScanline(u32 line) = 0;
     virtual void DrawSprites(u32 line) = 0;
 
-    virtual void Start3DRendering() { Rend3D->RenderFrame(); }
+    // 3D graphics are normally rendered ahead of the frame they are shown in
+    // when going back in time, that would go to waste, as another state gets loaded before that frame
+    // with this enabled, they are only rendered once that frame begins
+    void SetDeferred3D(bool deferred) { Deferred3D = deferred; }
+
+    virtual void Start3DRendering()
+    {
+        if (Deferred3D)
+            Need3DRedraw = true;
+        else
+            Rend3D->RenderFrame();
+    }
     virtual void Finish3DRendering() { Rend3D->FinishRendering(); }
     virtual void Restart3DRendering() { Rend3D->RestartFrame(); }
 
@@ -869,6 +880,9 @@ protected:
     melonDS::GPU& GPU;
 
     int BackBuffer;
+
+    bool Deferred3D = false;
+    bool Need3DRedraw = false; // the 3D graphics for this frame haven't been rendered yet
 
     std::unique_ptr<Renderer2D> Rend2D_A;
     std::unique_ptr<Renderer2D> Rend2D_B;

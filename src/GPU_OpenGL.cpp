@@ -282,6 +282,12 @@ GLRenderer::~GLRenderer()
 
 void GLRenderer::Reset()
 {
+    ResetState();
+    Rend3D->Reset();
+}
+
+void GLRenderer::ResetState()
+{
     memset(&FinalPassConfig, 0, sizeof(FinalPassConfig));
     memset(&CaptureConfig, 0, sizeof(CaptureConfig));
 
@@ -300,7 +306,6 @@ void GLRenderer::Reset()
 
     Rend2D_A->Reset();
     Rend2D_B->Reset();
-    Rend3D->Reset();
 }
 
 void GLRenderer::Stop()
@@ -309,9 +314,19 @@ void GLRenderer::Stop()
     // TODO: do we even need this anymore?
 }
 
-void GLRenderer::PostSavestate()
+void GLRenderer::PostSavestate(bool saving)
 {
-    Reset();
+    // saving doesn't change anything, so our state and caches are still good
+    if (saving)
+        return;
+
+    ResetState();
+    Rend3D->PostSavestate();
+
+    // 3D graphics are rendered ahead of the frame they are shown in
+    // so after loading a state, we need to render them again from the loaded data
+    // this is done at the start of the next frame, as our GL context might not be current here
+    Need3DRedraw = true;
 
     auto rend2D = dynamic_cast<GLRenderer2D*>(Rend2D_A.get());
     rend2D->PostSavestate();
@@ -399,6 +414,12 @@ void GLRenderer::SetScaleFactor(int scale)
 
 void GLRenderer::DrawScanline(u32 line)
 {
+    if (Need3DRedraw)
+    {
+        Need3DRedraw = false;
+        Rend3D->RenderFrame();
+    }
+
     u32 dispcnt_a_diff = DispCntA ^ GPU.GPU2D_A.DispCnt;
     u32 dispcnt_b_diff = DispCntB ^ GPU.GPU2D_B.DispCnt;
     u32 capturecnt_diff = CaptureCnt ^ GPU.CaptureCnt;

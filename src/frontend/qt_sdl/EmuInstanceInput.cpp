@@ -68,7 +68,9 @@ const char* EmuInstance::hotkeyNames[HK_MAX] =
     "HK_GuitarGripGreen",
     "HK_GuitarGripRed",
     "HK_GuitarGripYellow",
-    "HK_GuitarGripBlue"
+    "HK_GuitarGripBlue",
+    "HK_Rewind",
+    "HK_RewindJump"
 };
 
 std::shared_ptr<SDL_mutex> EmuInstance::joyMutexGlobal = nullptr;
@@ -324,6 +326,27 @@ int getEventKeyVal(QKeyEvent* event)
 }
 
 
+// identifies the physical key, no matter which modifiers are held along with it
+static quint32 getPhysicalKey(QKeyEvent* event)
+{
+    if (event->nativeScanCode()) return event->nativeScanCode();
+    if (event->nativeVirtualKey()) return event->nativeVirtualKey();
+    return event->key();
+}
+
+static int getModifierFlag(int key)
+{
+    switch (key)
+    {
+        case Qt::Key_Shift:   return Qt::ShiftModifier;
+        case Qt::Key_Control: return Qt::ControlModifier;
+        case Qt::Key_Alt:     return Qt::AltModifier;
+        case Qt::Key_Meta:    return Qt::MetaModifier;
+        default:              return 0;
+    }
+}
+
+
 void EmuInstance::onKeyPress(QKeyEvent* event)
 {
     int keyHK = getEventKeyVal(event);
@@ -337,13 +360,15 @@ void EmuInstance::onKeyPress(QKeyEvent* event)
 
     for (int i = 0; i < HK_MAX; i++)
         if (keyHK == hkKeyMapping[i])
+        {
             keyHotkeyMask |= (1<<i);
+            hotkeyHeldKey[i] = getPhysicalKey(event);
+        }
 }
 
 void EmuInstance::onKeyRelease(QKeyEvent* event)
 {
-    int keyHK = getEventKeyVal(event);
-    int keyKP = keyHK;
+    int keyKP = getEventKeyVal(event);
     if (event->modifiers() != Qt::KeypadModifier)
         keyKP &= ~event->modifiers();
 
@@ -351,9 +376,19 @@ void EmuInstance::onKeyRelease(QKeyEvent* event)
         if (keyKP == keyMapping[i])
             keyInputMask |= (1<<i);
 
+    // for a combination like Ctrl+Z, letting go of either key ends it, no matter which one comes up first
+    // the modifiers in this event can't be used for this, they may have changed since the key was pressed
+    const quint32 physkey = getPhysicalKey(event);
+    const int modflag = getModifierFlag(event->key());
+
     for (int i = 0; i < HK_MAX; i++)
-        if (keyHK == hkKeyMapping[i])
+    {
+        if (!(keyHotkeyMask & (1<<i))) continue;
+
+        const bool ismod = getModifierFlag(hkKeyMapping[i] & ~Qt::KeyboardModifierMask) != 0;
+        if (hotkeyHeldKey[i] == physkey || (!ismod && (hkKeyMapping[i] & modflag)))
             keyHotkeyMask &= ~(1<<i);
+    }
 }
 
 void EmuInstance::keyReleaseAll()

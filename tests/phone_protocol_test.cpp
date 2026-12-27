@@ -90,7 +90,9 @@ int main(int argc, char** argv)
     input["buttons"] = 0x1000;
     if (PhoneProtocol::ParseInput(input, keys, hotkeys, packedTouch, sequence)) return 8;
     input["buttons"] = 0;
-    input["hotkeys"] = 1 << 23;
+    input["hotkeys"] = 1 << 24;
+    if (!PhoneProtocol::ParseInput(input, keys, hotkeys, packedTouch, sequence) || hotkeys != (1U << 24)) return 47;
+    input["hotkeys"] = 1 << 25;
     if (PhoneProtocol::ParseInput(input, keys, hotkeys, packedTouch, sequence)) return 21;
     input["hotkeys"] = 0;
     input["touch"] = QJsonObject{{"active", true}, {"x", 256}, {"y", 0}};

@@ -320,6 +320,12 @@ void ComputeRenderer3D::Reset()
     ClearBitmapDirty = 0x3;
 }
 
+void ComputeRenderer3D::PostSavestate()
+{
+    // see GLRenderer3D::PostSavestate()
+    ClearBitmapDirty = 0x3;
+}
+
 void ComputeRenderer3D::SetRenderSettings(int scale, bool highResolutionCoordinates)
 {
     u8 TileScale;

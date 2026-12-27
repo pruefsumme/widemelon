@@ -42,6 +42,7 @@ public:
     ~ComputeRenderer3D() override;
     bool Init() override;
     void Reset() override;
+    void PostSavestate() override;
 
     void SetRenderSettings(int scale, bool highResolutionCoordinates);
 

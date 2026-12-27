@@ -137,7 +137,7 @@ inline bool ParseInput(const QJsonObject& object, melonDS::u32& activeLowKeys,
     const int y = touch.value("y").toInt(-1);
     const bool active = touch.value("active").toBool();
     if (pressedValue != pressed || hotkeyValue != hotkeys || xValue != x || yValue != y
-        || pressed < 0 || pressed > 0xFFF || hotkeys < 0 || hotkeys > 0x7FFFFF
+        || pressed < 0 || pressed > 0xFFF || hotkeys < 0 || hotkeys > 0x1FFFFFF
         || x < 0 || x > 255 || y < 0 || y > 191) return false;
     activeLowKeys = (~melonDS::u32(pressed)) & 0xFFF;
     activeHotkeys = melonDS::u32(hotkeys);

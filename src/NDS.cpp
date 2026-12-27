@@ -218,6 +218,8 @@ void NDS::SetARM7RegionTimings(u32 addrstart, u32 addrend, u32 region, int buswi
 #ifdef JIT_ENABLED
 void NDS::SetJITArgs(std::optional<JITArgs> args) noexcept
 {
+    JITSuspended = false;
+
     if (args)
     { // If we want to turn the JIT on...
         JIT.SetJITArgs(*args);
@@ -228,6 +230,21 @@ void NDS::SetJITArgs(std::optional<JITArgs> args) noexcept
     }
 
     EnableJIT = args.has_value();
+}
+
+void NDS::SetJITSuspended(bool suspended) noexcept
+{
+    if (suspended && EnableJIT)
+    {
+        JIT.Reset();
+        EnableJIT = false;
+        JITSuspended = true;
+    }
+    else if (!suspended && JITSuspended)
+    {
+        EnableJIT = true;
+        JITSuspended = false;
+    }
 }
 #endif
 
@@ -648,13 +665,15 @@ bool NDS::DoSavestate(Savestate* file)
         }
     }
 
-    file->VarArray(MainRAM, MainRAMMaxSize);
+    // in DS mode, only the first 4MB are used
+    file->VarArray(MainRAM, file->InMemory ? (MainRAMMask + 1) : MainRAMMaxSize);
     file->VarArray(SharedWRAM, SharedWRAMSize);
     file->VarArray(ARM7WRAM, ARM7WRAMSize);
 
     //file->VarArray(ARM9BIOS, 0x1000);
     //file->VarArray(ARM7BIOS, 0x4000);
 
+    const u16 oldexmemcnt[2] = {ExMemCnt[0], ExMemCnt[1]};
     file->VarArray(ExMemCnt, 2*sizeof(u16));
 
     file->Var16(&WifiWaitCnt);
@@ -732,8 +751,13 @@ bool NDS::DoSavestate(Savestate* file)
         // but we do need to update the mappings
         MapSharedWRAM(WRAMCnt);
 
-        InitTimings();
-        SetGBASlotTimings();
+        // rebuilding the timing tables is slow. when rewinding, we know that they are from the same console
+        // so in DS mode, all that can be different are the GBA slot timings
+        const bool keeptimings = file->InMemory && ConsoleType == 0;
+        if (!keeptimings)
+            InitTimings();
+        if (!keeptimings || ExMemCnt[0] != oldexmemcnt[0] || ExMemCnt[1] != oldexmemcnt[1])
+            SetGBASlotTimings();
 
         UpdateWifiTimings();
     }
@@ -764,7 +788,9 @@ bool NDS::DoSavestate(Savestate* file)
         Wifi.SetPowerCnt(PowerControl7 & 0x0002);
 
 #ifdef JIT_ENABLED
-        JIT.Reset();
+        // when the JIT is off, there is nothing to reset
+        if (EnableJIT)
+            JIT.Reset();
 #endif
     }
 

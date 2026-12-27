@@ -253,6 +253,9 @@ void EmuThread::run()
                 emuInstance->renderLock.unlock();
             }
 
+            // this needs to be done before we set the current input, as it is part of the state
+            emuInstance->rewindProcess();
+
             // process input and hotkeys
             emuInstance->nds->SetKeyMask(emuInstance->inputMask);
 
@@ -315,6 +318,7 @@ void EmuThread::run()
             else
             {
                 nlines = emuInstance->nds->RunFrame();
+                emuInstance->rewindFrameDone();
             }
 
             if (emuInstance->ndsSave)
@@ -368,6 +372,8 @@ void EmuThread::run()
             else if (fastforward) emuInstance->curFPS = emuInstance->fastForwardFPS;
             else if (!emuInstance->doLimitFPS && !emuInstance->doAudioSync) emuInstance->curFPS = 1000.0;
             else emuInstance->curFPS = emuInstance->targetFPS;
+
+            emuInstance->audioFrameDone();
 
             if (emuInstance->audioDSiVolumeSync && emuInstance->nds->ConsoleType == 1)
             {
@@ -480,6 +486,29 @@ void EmuThread::handleMessages()
     while (!msgQueue.empty())
     {
         Message msg = msgQueue.dequeue();
+
+        // rewinding past any of these isn't possible
+        switch (msg.type)
+        {
+        case msg_EmuStop:
+        case msg_EmuReset:
+        case msg_BootROM:
+        case msg_BootFirmware:
+        case msg_InsertCart:
+        case msg_EjectCart:
+        case msg_InsertGBACart:
+        case msg_InsertGBAAddon:
+        case msg_EjectGBACart:
+        case msg_LoadState:
+        case msg_UndoStateLoad:
+        case msg_ImportSavefile:
+            emuInstance->rewindBuffer.Clear();
+            break;
+
+        default:
+            break;
+        }
+
         switch (msg.type)
         {
         case msg_Exit:
@@ -657,6 +686,10 @@ void EmuThread::handleMessages()
 
         case msg_EnableCheats:
             emuInstance->enableCheats(msg.param.value<bool>());
+            break;
+
+        case msg_UpdateRewindSettings:
+            emuInstance->rewindUpdateSettings();
             break;
         }
 
@@ -858,6 +891,12 @@ int EmuThread::importSavefile(const QString& filename)
 void EmuThread::enableCheats(bool enable)
 {
     sendMessage({.type = msg_EnableCheats, .param = enable});
+    waitMessage();
+}
+
+void EmuThread::updateRewindSettings()
+{
+    sendMessage(msg_UpdateRewindSettings);
     waitMessage();
 }
 

@@ -35,8 +35,8 @@ public:
     void Reset() override;
     void Stop() override;
 
-    void PreSavestate() override;
-    void PostSavestate() override;
+    void PreSavestate(bool saving) override;
+    void PostSavestate(bool saving) override;
 
     void SetRenderSettings(RendererSettings& settings) override;
 

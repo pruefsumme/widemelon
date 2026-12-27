@@ -70,18 +70,26 @@ void SoftRenderer::Stop()
 }
 
 
-void SoftRenderer::PreSavestate()
+void SoftRenderer::PreSavestate(bool saving)
 {
+    // saving only reads the GPU state, so the render thread can keep going
+    if (saving)
+        return;
+
     auto rend3d = dynamic_cast<SoftRenderer3D*>(Rend3D.get());
     if (rend3d->IsThreaded())
         rend3d->SetupRenderThread();
 }
 
-void SoftRenderer::PostSavestate()
+void SoftRenderer::PostSavestate(bool saving)
 {
-    auto rend3d = dynamic_cast<SoftRenderer3D*>(Rend3D.get());
-    if (rend3d->IsThreaded())
-        rend3d->EnableRenderThread();
+    if (saving)
+        return;
+
+    // 3D graphics are rendered ahead of the frame they are shown in
+    // so after loading a state, we need to render them again from the loaded data
+    Need3DRedraw = false;
+    Rend3D->RenderFrame();
 }
 
 
@@ -94,6 +102,15 @@ void SoftRenderer::SetRenderSettings(RendererSettings& settings)
 
 void SoftRenderer::DrawScanline(u32 line)
 {
+    if (Need3DRedraw)
+    {
+        Need3DRedraw = false;
+        auto rend3d = dynamic_cast<SoftRenderer3D*>(Rend3D.get());
+        if (rend3d->IsThreaded())
+            rend3d->SetupRenderThread();
+        rend3d->RenderFrame();
+    }
+
     u32 *dstA, *dstB;
     u32 dstoffset = 256 * line;
     if (GPU.ScreenSwap)

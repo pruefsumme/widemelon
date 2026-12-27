@@ -148,6 +148,10 @@ void CartGame::DoSavestate(Savestate* file)
         // reallocate save memory
         SRAM = SRAMLength ? std::make_unique<u8[]>(SRAMLength) : nullptr;
     }
+
+    // when rewinding, states are loaded constantly, and most of them don't change the save data
+    bool sramsame = file->InMemory && SRAMLength == oldlen && SRAM && file->NextEquals(SRAM.get(), SRAMLength);
+
     if (SRAMLength)
     {
         // fill save memory if data is present
@@ -170,7 +174,7 @@ void CartGame::DoSavestate(Savestate* file)
 
     file->Var8((u8*)&SRAMType);
 
-    if ((!file->Saving) && SRAM)
+    if ((!file->Saving) && SRAM && !sramsame)
         Platform::WriteGBASave(SRAM.get(), SRAMLength, 0, SRAMLength, UserData);
 }
 

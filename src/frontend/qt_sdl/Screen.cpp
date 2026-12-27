@@ -647,15 +647,23 @@ void ScreenPanel::osdSetEnabled(bool enabled)
     osdMutex.unlock();
 }
 
-void ScreenPanel::osdAddMessage(unsigned int color, const char* text)
+void ScreenPanel::osdAddMessage(unsigned int color, const char* text, int tag)
 {
     if (!osdEnabled) return;
 
     osdMutex.lock();
 
+    if (tag)
+    {
+        // let the next update remove the old message, as that may need the GL context
+        for (OSDItem& old : osdItems)
+            if (old.tag == tag) old.timestamp = 0;
+    }
+
     OSDItem item;
 
     item.id = (osdID++) & 0x7FFFFFFF;
+    item.tag = tag;
     item.timestamp = QDateTime::currentMSecsSinceEpoch();
     strncpy(item.text, text, 255); item.text[255] = '\0';
     item.color = color;

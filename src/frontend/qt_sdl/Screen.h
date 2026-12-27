@@ -69,7 +69,8 @@ public:
     QSize screenGetMinSize(int factor);
 
     void osdSetEnabled(bool enabled);
-    void osdAddMessage(unsigned int color, const char* msg);
+    // if a tag is given, this replaces the previous message with the same tag
+    void osdAddMessage(unsigned int color, const char* msg, int tag = 0);
 
     virtual void drawScreen() {}// = 0;
 
@@ -106,6 +107,7 @@ protected:
     struct OSDItem
     {
         unsigned int id;
+        int tag;
         qint64 timestamp;
 
         char text[256];

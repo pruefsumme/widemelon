@@ -207,14 +207,19 @@ void GPU::DoSavestate(Savestate* file) noexcept
 {
     file->Section("GPUG");
 
-    Rend->PreSavestate();
+    Rend->PreSavestate(file->Saving);
 
     if (file->Saving)
     {
-        SyncAllVRAMCaptures();
+        // the captures need to be in emulated VRAM to be saved
+        // but they remain valid, so the renderer can keep using its own (hi-res) copies
+        for (u32 b = 0; b < 16; b++)
+            SyncVRAMCaptureBlock(b, false);
     }
-
-    memset(VRAMCaptureBlockFlags, 0, sizeof(VRAMCaptureBlockFlags));
+    else
+    {
+        memset(VRAMCaptureBlockFlags, 0, sizeof(VRAMCaptureBlockFlags));
+    }
 
     file->VarBool(&ScreensEnabled);
     file->VarBool(&ScreenSwap);
@@ -243,15 +248,25 @@ void GPU::DoSavestate(Savestate* file) noexcept
     file->VarArray(Palette, 2*1024);
     file->VarArray(OAM, 2*1024);
 
-    file->VarArray(VRAM_A, 128*1024);
-    file->VarArray(VRAM_B, 128*1024);
-    file->VarArray(VRAM_C, 128*1024);
-    file->VarArray(VRAM_D, 128*1024);
-    file->VarArray(VRAM_E,  64*1024);
-    file->VarArray(VRAM_F,  16*1024);
-    file->VarArray(VRAM_G,  16*1024);
-    file->VarArray(VRAM_H,  32*1024);
-    file->VarArray(VRAM_I,  16*1024);
+    // when rewinding, only a small part of the VRAM changes between two states
+    // so treat that as if it had been written to, rather than having the renderer start over
+    const bool keepcache = !file->Saving && file->InMemory;
+
+    for (int i = 0; i < 9; i++)
+    {
+        const u32 size = VRAMMask[i] + 1;
+        if (keepcache)
+        {
+            for (u32 addr = 0; addr < size; addr += VRAMDirtyGranularity)
+            {
+                if (!file->NextEquals(&VRAM[i][addr], VRAMDirtyGranularity))
+                    VRAMDirty[i][addr / VRAMDirtyGranularity] = true;
+                file->VarArray(&VRAM[i][addr], VRAMDirtyGranularity);
+            }
+        }
+        else
+            file->VarArray(VRAM[i], size);
+    }
 
     file->VarArray(VRAMCNT, 9);
     file->Var8(&VRAMSTAT);
@@ -304,12 +319,16 @@ void GPU::DoSavestate(Savestate* file) noexcept
 
     if (!file->Saving)
     {
-        ResetVRAMCache();
+        if (!keepcache)
+            ResetVRAMCache();
         OAMDirty = 0x3;
         PaletteDirty = 0x5F;
+
+        // what was last rendered isn't from this state
+        GPU3D.RenderFrameIdentical = false;
     }
 
-    Rend->PostSavestate();
+    Rend->PostSavestate(file->Saving);
 }
 
 

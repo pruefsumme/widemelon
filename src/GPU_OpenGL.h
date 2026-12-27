@@ -37,7 +37,7 @@ public:
     void Reset() override;
     void Stop() override;
 
-    void PostSavestate() override;
+    void PostSavestate(bool saving) override;
 
     void SetRenderSettings(RendererSettings& settings) override;
 
@@ -61,6 +61,8 @@ private:
     friend class ComputeRenderer3D;
 
     bool IsCompute;
+
+    void ResetState();
 
     int ScaleFactor;
     int ScreenW, ScreenH;

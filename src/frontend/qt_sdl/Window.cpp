@@ -30,6 +30,8 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <initializer_list>
+#include <utility>
 
 #include <QProcess>
 #include <QApplication>
@@ -391,6 +393,48 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
             actFrameStep = menu->addAction("Frame step");
             connect(actFrameStep, &QAction::triggered, this, &MainWindow::onFrameStep);
 
+            {
+                QMenu * submenu = menu->addMenu("Rewind");
+
+                using Options = std::initializer_list<std::pair<int, const char*>>;
+                const auto addoptions = [this](QMenu* menu, const char* setting, Options options)
+                {
+                    QActionGroup* group = new QActionGroup(menu);
+                    for (const auto& [value, label] : options)
+                        addRewindOption(menu, group, label, setting, value);
+                };
+
+                addoptions(submenu, "Emu.RewindSeconds",
+                {
+                    {0, "Off"}, {30, "30 seconds"}, {60, "1 minute"}, {120, "2 minutes"}, {300, "5 minutes"},
+                    {600, "10 minutes"}, {1200, "20 minutes"}, {1800, "30 minutes"}, {3600, "1 hour"}
+                });
+
+                submenu->addSeparator();
+
+                QMenu* speedmenu = submenu->addMenu("Speed");
+                addoptions(speedmenu, "Emu.RewindSpeed",
+                {
+                    {1, "1x"}, {2, "2x"}, {4, "4x"}, {8, "8x"}, {16, "16x"}
+                });
+                speedmenu->addSeparator();
+                addRewindOption(speedmenu, nullptr, "Speed up while holding", "Emu.RewindSpeedUp", -1);
+
+                addoptions(submenu->addMenu("Frame skip"), "Emu.RewindInterval",
+                {
+                    {2, "Keep every 2nd frame (smoothest)"}, {4, "Keep every 4th frame"}, {8, "Keep every 8th frame"},
+                    {15, "Keep every 15th frame"}, {30, "Keep every 30th frame"}, {60, "Keep every 60th frame (least memory)"}
+                });
+
+                submenu->addSeparator();
+
+                addRewindOption(submenu, nullptr, "Compress history", "Emu.RewindCompress", -1);
+                addoptions(submenu->addMenu("Memory limit"), "Emu.RewindMemory",
+                {
+                    {512, "512 MB"}, {1024, "1 GB"}, {2048, "2 GB"}, {4096, "4 GB"}, {8192, "8 GB"}
+                });
+            }
+
             menu->addSeparator();
 
             actPowerManagement = menu->addAction("Power management");
@@ -718,6 +762,8 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
 
         actEnableCheats->setChecked(localCfg.GetBool("EnableCheats"));
 
+        updateRewindMenu();
+
         actROMInfo->setEnabled(false);
         actRAMInfo->setEnabled(false);
 
@@ -789,10 +835,10 @@ MainWindow::~MainWindow()
     }
 }
 
-void MainWindow::osdAddMessage(unsigned int color, const char* msg)
+void MainWindow::osdAddMessage(unsigned int color, const char* msg, int tag)
 {
     if (!showOSD) return;
-    panel->osdAddMessage(color, msg);
+    panel->osdAddMessage(color, msg, tag);
 }
 
 void MainWindow::saveEnabled(bool enabled)
@@ -2019,6 +2065,36 @@ void MainWindow::onDateTimeDialogFinished(int res)
 void MainWindow::onOpenPowerManagement()
 {
     PowerManagementDialog* dlg = PowerManagementDialog::openDlg(this);
+}
+
+void MainWindow::addRewindOption(QMenu* menu, QActionGroup* group, const char* label, const char* setting, int value)
+{
+    QAction* act = menu->addAction(label);
+    act->setCheckable(true);
+    act->setActionGroup(group);
+    rewindOptions.append({act, setting, value});
+
+    connect(act, &QAction::triggered, this, [this, setting, value](bool checked)
+    {
+        if (value == -1)
+            globalCfg.SetBool(setting, checked);
+        else
+            globalCfg.SetInt(setting, value);
+
+        emuThread->updateRewindSettings();
+        emuInstance->doOnAllWindows([](MainWindow* win) { win->updateRewindMenu(); });
+    });
+}
+
+void MainWindow::updateRewindMenu()
+{
+    for (const RewindOption& option : rewindOptions)
+    {
+        if (option.Value == -1)
+            option.Action->setChecked(globalCfg.GetBool(option.Setting));
+        else
+            option.Action->setChecked(globalCfg.GetInt(option.Setting) == option.Value);
+    }
 }
 
 void MainWindow::onEnableCheats(bool checked)

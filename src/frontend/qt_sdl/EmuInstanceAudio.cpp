@@ -38,6 +38,7 @@ void EmuInstance::audioInit()
 
     audioMutedToggle = false;
     audioMutedByFastForward = false;
+    audioMutedByRewind = false;
     audioMutedByWindowFocus = false;
     audioSyncCond = SDL_CreateCond();
     audioSyncLock = SDL_CreateMutex();
@@ -67,7 +68,9 @@ void EmuInstance::audioInit()
         SDL_PauseAudioDevice(audioDevice, 1);
     }
 
-    audioSampleFrac = 0;
+    audioStretchOn = false;
+    audioStretchPlaying = false;
+    audioStretchWait = 0;
 
     micStarted = false;
     micDevice = 0;
@@ -149,14 +152,19 @@ void EmuInstance::audioSync()
     }
 }
 
-int EmuInstance::audioGetNumSamplesOut(int outlen)
+void EmuInstance::audioFrameDone()
 {
-    float f_len_in = outlen * (curFPS/targetFPS);
-    f_len_in += audioSampleFrac;
-    int len_in = (int)floor(f_len_in);
-    audioSampleFrac = f_len_in - len_in;
-
-    return len_in;
+    // when running faster or slower than normal, the sound can't be played the way it comes in
+    // it also has to be collected after every frame, as the SPU can't hold much more than one
+    SDL_LockMutex(audioSyncLock);
+    audioStretchOn = (curFPS != targetFPS);
+    if (audioStretchOn)
+    {
+        s16 samples[512 * 2];
+        while (int num = nds->SPU.ReadOutput(samples, 512))
+            audioStretch.Write(samples, num);
+    }
+    SDL_UnlockMutex(audioSyncLock);
 }
 
 void EmuInstance::audioCallback(void* data, Uint8* stream, int len)
@@ -167,15 +175,46 @@ void EmuInstance::audioCallback(void* data, Uint8* stream, int len)
     double skew = std::max(inst->targetFPS / INTERNAL_FRAME_RATE, 0.5);
     inst->nds->SPU.SetOutputSkew(skew);
 
-    int len_in = inst->audioGetNumSamplesOut(len);
-    if (len_in > inst->audioBufSize) len_in = inst->audioBufSize;
+    s16* samples = (s16*) stream;
+    int num_in;
 
     SDL_LockMutex(inst->audioSyncLock);
-    int num_in = inst->nds->SPU.ReadOutput((s16*) stream, len_in);
+    bool stretch = inst->audioStretchOn;
+    if (stretch)
+    {
+        inst->audioStretchWait = 0;
+    }
+    else if (inst->audioStretchPlaying)
+    {
+        // back to normal speed: keep going until the SPU has enough samples to continue from
+        const int needed = inst->doAudioSync ? len : (len + inst->audioFreq / 60);
+        stretch = (inst->nds->SPU.GetOutputSize() < needed) && (inst->audioStretchWait++ < 10);
+    }
+
+    if (stretch)
+    {
+        inst->audioStretch.Read(samples, len);
+        inst->audioStretchPlaying = true;
+        num_in = len;
+    }
+    else
+    {
+        num_in = inst->nds->SPU.ReadOutput(samples, len);
+        for (int i = std::max(num_in, 1); i < len; i++)
+            ((u32*)stream)[i] = ((u32*)stream)[i-1];
+
+        if (num_in > 0)
+        {
+            if (inst->audioStretchPlaying) inst->audioStretch.Finish(samples, len);
+            inst->audioStretchPlaying = false;
+            inst->audioStretch.WritePlayed(samples, num_in);
+        }
+    }
     SDL_CondSignal(inst->audioSyncCond);
     SDL_UnlockMutex(inst->audioSyncLock);
 
-    if ((num_in < 1) || inst->audioMutedByWindowFocus || inst->audioMutedToggle || inst->audioMutedByFastForward)
+    if ((num_in < 1) || inst->audioMutedByWindowFocus || inst->audioMutedToggle || inst->audioMutedByFastForward
+        || inst->audioMutedByRewind)
     {
         memset(stream, 0, len*sizeof(s16)*2);
         return;
@@ -183,17 +222,8 @@ void EmuInstance::audioCallback(void* data, Uint8* stream, int len)
 
     if (inst->audioVolume < 256)
     {
-        s16* samples = (s16*) stream;
-        for (int i = 0; i < num_in * 2; i++)
+        for (int i = 0; i < len * 2; i++)
             samples[i] = ((s32) samples[i] * inst->audioVolume) >> 8;
-    }
-
-    if (num_in < len_in)
-    {
-        int last = num_in-1;
-
-        for (int i = num_in; i < len_in; i++)
-            ((u32*)stream)[i] = ((u32*)stream)[last];
     }
 }
 
@@ -510,6 +540,11 @@ void EmuInstance::audioUpdateSettings()
 
 void EmuInstance::audioEnable()
 {
+    // don't pick up from what was played before
+    SDL_LockMutex(audioSyncLock);
+    audioStretch.Reset();
+    SDL_UnlockMutex(audioSyncLock);
+
     if (audioDevice) SDL_PauseAudioDevice(audioDevice, 0);
     if (micStarted) micOpen();
 }

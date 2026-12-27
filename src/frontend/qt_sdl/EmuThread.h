@@ -84,6 +84,8 @@ public:
         msg_ImportSavefile,
 
         msg_EnableCheats,
+
+        msg_UpdateRewindSettings,
     };
 
     struct Message
@@ -126,6 +128,8 @@ public:
     int importSavefile(const QString& filename);
 
     void enableCheats(bool enable);
+
+    void updateRewindSettings();
 
     bool emuIsRunning();
     bool emuIsActive();
