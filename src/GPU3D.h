@@ -329,6 +329,9 @@ public:
     virtual bool Init() { return true; }
     virtual void Reset() = 0;
 
+    // to be called after loading a state, when all the video memory may have changed
+    virtual void PostSavestate() { Reset(); }
+
     virtual void RenderFrame() = 0;
     virtual void FinishRendering() {}
     virtual void RestartFrame() {};

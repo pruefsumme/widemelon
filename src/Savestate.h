@@ -49,6 +49,10 @@ public:
 
     bool Saving;
 
+    // set for states that are only kept in memory for this session, ie. rewind snapshots
+    // these may leave out data that isn't needed to restore the same console
+    bool InMemory = false;
+
     u32 CurSection;
 
     void Section(const char* magic);
@@ -77,6 +81,13 @@ public:
     void Bool32(bool* var); // backwards compatibility (TODO remove)
 
     void VarArray(void* data, u32 len);
+
+    // when loading: whether the next bytes to be read are the same as the given data
+    [[nodiscard]] bool NextEquals(const void* data, u32 len) const
+    {
+        return !Saving && !Error && len <= buffer_length - buffer_offset
+            && memcmp(buffer + buffer_offset, data, len) == 0;
+    }
 
     void Finish();
 

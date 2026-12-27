@@ -48,6 +48,9 @@ toml::value RootTable;
 
 DefaultList<int> DefaultInts =
 {
+    {"Emu.RewindMemory", 1024},
+    {"Emu.RewindSpeed", 4},
+    {"Emu.RewindInterval", 2},
     {"Instance*.Keyboard", -1},
     {"Instance*.Joystick", -1},
     {"Instance*.Window*.Width", 256},
@@ -80,6 +83,10 @@ DefaultList<int> DefaultInts =
 RangeList IntRanges =
 {
     {"Emu.ConsoleType", {0, 1}},
+    {"Emu.RewindSeconds", {0, 7200}},
+    {"Emu.RewindMemory", {128, 65536}},
+    {"Emu.RewindSpeed", {1, 64}},
+    {"Emu.RewindInterval", {2, 60}},
     {"3D.Renderer", {0, renderer3D_Max-1}},
     {"Screen.VSyncInterval", {1, 20}},
     {"3D.GL.ScaleFactor", {1, 16}},
@@ -107,6 +114,8 @@ DefaultList<bool> DefaultBools =
     {"LimitFPS", true},
     {"Instance*.Window*.ShowOSD", true},
     {"Emu.DirectBoot", true},
+    {"Emu.RewindCompress", true},
+    {"Emu.RewindSpeedUp", true},
     {"Instance*.DS.Battery.LevelOkay", true},
     {"Instance*.DSi.Battery.Charging", true},
 #ifdef JIT_ENABLED

@@ -18,6 +18,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <algorithm>
+#include <array>
+#include <iterator>
 #include "NDS.h"
 #include "DSi.h"
 #include "ARM.h"
@@ -77,6 +80,14 @@ void ARMv5::CP15DoSavestate(Savestate* file)
 {
     file->Section("CP15");
 
+    const auto getpusettings = [this]
+    {
+        std::array<u32, 14> ret {CP15Control, PU_CodeCacheable, PU_DataCacheable, PU_DataCacheWrite, PU_CodeRW, PU_DataRW};
+        std::copy(std::begin(PU_Region), std::end(PU_Region), ret.begin() + 6);
+        return ret;
+    };
+    const auto oldpusettings = getpusettings();
+
     file->Var32(&CP15Control);
 
     file->Var32(&DTCMSetting);
@@ -98,7 +109,9 @@ void ARMv5::CP15DoSavestate(Savestate* file)
     {
         UpdateDTCMSetting();
         UpdateITCMSetting();
-        UpdatePURegions(true);
+        // this is slow, and these settings rarely change, so avoid it when rewinding
+        if (!file->InMemory || getpusettings() != oldpusettings)
+            UpdatePURegions(true, !file->InMemory);
     }
 }
 
@@ -149,7 +162,7 @@ void ARMv5::UpdateITCMSetting()
 
 // covers updates to a specific PU region's cache/etc settings
 // (not to the region range/enabled status)
-void ARMv5::UpdatePURegion(u32 n)
+void ARMv5::UpdatePURegion(u32 n, bool log)
 {
     if (!(CP15Control & (1<<0)))
         return;
@@ -239,7 +252,7 @@ void ARMv5::UpdatePURegion(u32 n)
         usermask |= 0x40;
     }
 
-    Log(
+    if (log) Log(
         LogLevel::Debug,
         "PU region %d: %08X-%08X, user=%02X priv=%02X, %08X/%08X\n",
         n,
@@ -260,7 +273,7 @@ void ARMv5::UpdatePURegion(u32 n)
     UpdateRegionTimings(start, end);
 }
 
-void ARMv5::UpdatePURegions(bool update_all)
+void ARMv5::UpdatePURegions(bool update_all, bool log)
 {
     if (!(CP15Control & (1<<0)))
     {
@@ -285,7 +298,7 @@ void ARMv5::UpdatePURegions(bool update_all)
 
     for (int n = 0; n < 8; n++)
     {
-        UpdatePURegion(n);
+        UpdatePURegion(n, log);
     }
 
     // TODO: this is way unoptimized

@@ -39,6 +39,8 @@ set(SOURCES_QT_SDL
     Platform_AAC.cpp
     QPathInput.h
     SaveManager.cpp
+    RewindBuffer.h
+    RewindBuffer.cpp
     CameraManager.cpp
     AboutDialog.cpp
     AboutDialog.h

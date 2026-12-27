@@ -251,6 +251,7 @@ class NDS
 private:
 #ifdef JIT_ENABLED
     bool EnableJIT;
+    bool JITSuspended = false;
 #endif
 #ifdef GDBSTUB_ENABLED
     bool EnableGDBStub = false;
@@ -494,9 +495,15 @@ public: // TODO: Encapsulate the rest of these members
 #ifdef JIT_ENABLED
     [[nodiscard]] bool IsJITEnabled() const noexcept { return EnableJIT; }
     void SetJITArgs(std::optional<JITArgs> args) noexcept;
+
+    // temporarily uses the interpreter in place of the JIT, if the JIT is enabled
+    // loading a state discards all the compiled code, so when doing that every frame (ie. to rewind)
+    // the JIT would spend more time compiling than it saves
+    void SetJITSuspended(bool suspended) noexcept;
 #else
     [[nodiscard]] bool IsJITEnabled() const noexcept { return false; }
     void SetJITArgs(std::optional<JITArgs> args) noexcept {}
+    void SetJITSuspended(bool suspended) noexcept {}
 #endif
 
 #ifdef GDBSTUB_ENABLED

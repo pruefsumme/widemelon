@@ -63,6 +63,7 @@
   ]);
   const hotkeyActions = [
     [2, 'Pause / resume', 'Pause'], [3, 'Reset', 'Reset'], [11, 'Frame step', 'Frame step'],
+    [23, 'Rewind (hold)', 'Rewind'], [24, 'Rewind by 1 second', 'Rewind 1 s'],
     [4, 'Fast forward', 'Fast Forward'], [17, 'Toggle fast forward', 'Fast F toggle'],
     [16, 'Slow motion', 'Slow motion'], [18, 'Toggle slow motion', 'Slow toggle'],
     [5, 'Toggle FPS limit', 'FPS limit'], [6, 'Desktop fullscreen', 'Fullscreen'],

@@ -35,6 +35,7 @@ scan the QR code and play from your phone's browser.
 - Optional phone bottom screen, touch input, and customizable DS controls.
 - Render scales from 1× to 8×, fullscreen, and integer scaling.
 - Recent-ROM home screen, save states, drag and drop, and familiar melonDS tools.
+- Optional rewind: hold a key to play backwards, with up to an hour of compressed history.
 - Separate configuration and saves from a standard melonDS installation.
 
 ## Download
@@ -120,6 +121,44 @@ yay -S widemelon-git
 
 You can also drag a ROM directly onto the WideMelon window. WideMelon does not
 include games, ROMs, commercial BIOS or firmware files, or saves.
+
+## Rewind
+
+Hold the rewind hotkey to play the game backwards, and let go to continue from
+there. It is off by default, as it needs some memory:
+
+1. Choose how far back you want to go in **System > Rewind**, up to 1 hour.
+2. Open **Config > Input and hotkeys** and assign a key or button to
+   **Rewind (hold)**. **Rewind by 1 second** is there too, for small steps back.
+
+Only what changes from one moment to the next is stored, so how much memory a
+minute takes depends on the game. As a rough guide, our test scenes took from
+about 1 MB (very simple) to 250 MB (busy 3D) per minute with compression. When
+the history reaches the **Memory limit** (1 GB unless you change it), the oldest
+part is dropped, even if it is shorter than the length you chose. For long
+histories, raise the limit as well. The message shown while rewinding tells how
+much time is left and how much memory is used.
+
+**Speed** sets how fast it goes back, from 1x to 16x the normal speed (4x unless
+you change it). With **Speed up while holding**, that doubles after 3 seconds, and
+doubles again after 6 seconds.
+
+**Frame skip** keeps fewer frames, which saves memory at the expense of a less
+smooth picture when rewinding. It also makes the point where you continue less
+exact, for example by up to half a second when keeping every 30th frame. As long
+as the number isn't higher than the rewind speed, there is no visible difference:
+at 4x, keeping every 4th frame looks the same as keeping every 2nd one.
+
+**Compress history** is on by default. It runs on a separate CPU thread, and
+can make the history several times smaller. Only turn it off if your CPU has
+trouble keeping up.
+
+- Rewinding to a point before an in-game save also undoes that save, just like
+  loading a save state does.
+- Resetting, changing cartridges, or loading a save state clears the rewind history.
+- There is no sound while rewinding.
+- Rewind is not available in local or LAN multiplayer.
+- In DSi mode, changes to the NAND and SD card are not undone.
 
 ## Phone screen and controller
 

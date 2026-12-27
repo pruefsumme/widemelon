@@ -50,6 +50,8 @@ const QList<PhoneHotkeyAction>& PhoneLayoutHotkeyActions()
         {HK_Pause, "Pause / resume"},
         {HK_Reset, "Reset"},
         {HK_FrameStep, "Frame step"},
+        {HK_Rewind, "Rewind (hold)"},
+        {HK_RewindJump, "Rewind by 1 second"},
         {HK_FastForward, "Fast forward"},
         {HK_FastForwardToggle, "Toggle fast forward"},
         {HK_SlowMo, "Slow motion"},

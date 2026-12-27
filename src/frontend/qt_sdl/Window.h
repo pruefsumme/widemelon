@@ -83,7 +83,9 @@ public:
     void onFocusOut();
     bool isFocused() { return focused; }
 
-    void osdAddMessage(unsigned int color, const char* msg);
+    void osdAddMessage(unsigned int color, const char* msg, int tag = 0);
+    void addRewindOption(QMenu* menu, QActionGroup* group, const char* label, const char* setting, int value);
+    void updateRewindMenu();
 
     // called when the MP interface is changed
     void updateMPInterface(melonDS::MPInterfaceType type);
@@ -262,6 +264,13 @@ public:
     QAction* actReset;
     QAction* actStop;
     QAction* actFrameStep;
+    struct RewindOption
+    {
+        QAction* Action;
+        const char* Setting;
+        int Value; // -1 for on/off settings
+    };
+    QList<RewindOption> rewindOptions;
     QAction* actPowerManagement;
     QAction* actDateTime;
     QAction* actEnableCheats;

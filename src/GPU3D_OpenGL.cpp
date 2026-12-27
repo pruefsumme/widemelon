@@ -323,6 +323,13 @@ void GLRenderer3D::Reset()
     ClearBitmapDirty = 0x3;
 }
 
+void GLRenderer3D::PostSavestate()
+{
+    // the texture cache compares its textures with the video memory once that gets marked as dirty,
+    // so it can stay. recreating all the textures is slow, especially when done for every frame while rewinding
+    ClearBitmapDirty = 0x3;
+}
+
 void GLRenderer3D::SetBetterPolygons(bool betterpolygons) noexcept
 {
     SetRenderSettings(ScaleFactor, betterpolygons);

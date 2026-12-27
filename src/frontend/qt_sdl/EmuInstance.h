@@ -19,6 +19,9 @@
 #ifndef EMUINSTANCE_H
 #define EMUINSTANCE_H
 
+#include <chrono>
+#include <utility>
+
 #include <SDL2/SDL.h>
 
 #include "Platform.h"
@@ -28,6 +31,7 @@
 #include "Window.h"
 #include "Config.h"
 #include "SaveManager.h"
+#include "RewindBuffer.h"
 
 class PhoneBridgeManager;
 
@@ -58,6 +62,8 @@ enum
     HK_GuitarGripRed,
     HK_GuitarGripYellow,
     HK_GuitarGripBlue,
+    HK_Rewind,
+    HK_RewindJump,
     HK_MAX
 };
 
@@ -115,6 +121,8 @@ public:
     void deleteAllWindows();
 
     void osdAddMessage(unsigned int color, const char* fmt, ...);
+    // replaces the previous message with the same tag
+    void osdUpdateMessage(int tag, unsigned int color, const char* fmt, ...);
 
     bool emuIsActive();
     void emuStop(melonDS::Platform::StopReason reason);
@@ -189,6 +197,13 @@ private:
     bool loadState(const std::string& filename);
     bool saveState(const std::string& filename);
     void undoStateLoad();
+    void rewindUpdateSettings();
+    bool rewindAvailable();
+    bool rewindCheck();
+    void rewindProcess();
+    void rewindStop();
+    void rewindFrameDone();
+    void rewindShowStatus(melonDS::u32 speed);
     void unloadCheats();
     void loadCheats();
     std::unique_ptr<melonDS::ARM9BIOSImage> loadARM9BIOS() noexcept;
@@ -313,6 +328,16 @@ private:
     std::unique_ptr<melonDS::Savestate> backupState;
     bool savestateLoaded;
 
+    RewindBuffer rewindBuffer;
+    bool rewindActive;
+    int rewindSpeed;
+    bool rewindSpeedUp;
+    melonDS::u64 rewindPos;
+    double rewindTime;  // how long the hotkey has been held
+    double rewindLag;   // how many frames we are behind
+    std::chrono::steady_clock::time_point rewindLastFrame;
+    std::pair<melonDS::u64, melonDS::u32> rewindStatus; // what is displayed: seconds left, speed
+
     std::unique_ptr<melonDS::ARCodeFile> cheatFile;
     bool cheatsOn;
 
@@ -322,6 +347,7 @@ private:
     float audioSampleFrac;
     bool audioMutedToggle;
     bool audioMutedByFastForward;
+    bool audioMutedByRewind;
     bool audioMutedByWindowFocus;
     SDL_cond* audioSyncCond;
     SDL_mutex* audioSyncLock;

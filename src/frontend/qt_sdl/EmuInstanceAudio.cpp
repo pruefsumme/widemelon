@@ -38,6 +38,7 @@ void EmuInstance::audioInit()
 
     audioMutedToggle = false;
     audioMutedByFastForward = false;
+    audioMutedByRewind = false;
     audioMutedByWindowFocus = false;
     audioSyncCond = SDL_CreateCond();
     audioSyncLock = SDL_CreateMutex();
@@ -175,7 +176,8 @@ void EmuInstance::audioCallback(void* data, Uint8* stream, int len)
     SDL_CondSignal(inst->audioSyncCond);
     SDL_UnlockMutex(inst->audioSyncLock);
 
-    if ((num_in < 1) || inst->audioMutedByWindowFocus || inst->audioMutedToggle || inst->audioMutedByFastForward)
+    if ((num_in < 1) || inst->audioMutedByWindowFocus || inst->audioMutedToggle || inst->audioMutedByFastForward
+        || inst->audioMutedByRewind)
     {
         memset(stream, 0, len*sizeof(s16)*2);
         return;

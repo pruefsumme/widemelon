@@ -17,9 +17,12 @@
 */
 
 #include <assert.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
+#include <chrono>
 #include <codecvt>
 #include <locale>
 #include <memory>
@@ -71,7 +74,13 @@ extern Net net;
 EmuInstance::EmuInstance(int inst) : deleting(false),
     instanceID(inst),
     globalCfg(Config::GetGlobalTable()),
-    localCfg(Config::GetLocalTable(inst))
+    localCfg(Config::GetLocalTable(inst)),
+    rewindActive(false),
+    rewindSpeed(1),
+    rewindSpeedUp(false),
+    rewindPos(0),
+    rewindTime(0),
+    rewindLag(0)
 {
     consoleType = globalCfg.GetInt("Emu.ConsoleType");
 
@@ -93,6 +102,8 @@ EmuInstance::EmuInstance(int inst) : deleting(false),
 
     cheatFile = nullptr;
     cheatsOn = localCfg.GetBool("EnableCheats");
+
+    rewindUpdateSettings();
 
     doLimitFPS = globalCfg.GetBool("LimitFPS");
 
@@ -346,6 +357,24 @@ void EmuInstance::osdAddMessage(unsigned int color, const char* fmt, ...)
     {
         if (windowList[i])
             windowList[i]->osdAddMessage(color, msg);
+    }
+}
+
+void EmuInstance::osdUpdateMessage(int tag, unsigned int color, const char* fmt, ...)
+{
+    if (fmt == nullptr)
+        return;
+
+    char msg[256];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(msg, 256, fmt, args);
+    va_end(args);
+
+    for (int i = 0; i < kMaxWindows; i++)
+    {
+        if (windowList[i])
+            windowList[i]->osdAddMessage(color, msg, tag);
     }
 }
 
@@ -831,6 +860,145 @@ void EmuInstance::undoStateLoad()
     // what do we do if it doesn't???
     // but it should work.
     nds->DoSavestate(backupState.get());
+}
+
+
+// --- rewind -----------------------------------------------------------------
+
+namespace
+{
+constexpr u32 kFramesPerSecond = 60;
+constexpr int kRewindOSDTag = 1;
+}
+
+void EmuInstance::rewindUpdateSettings()
+{
+    RewindBuffer::Settings settings;
+    settings.Length = globalCfg.GetInt("Emu.RewindSeconds") * kFramesPerSecond;
+    settings.MemoryLimit = u64(globalCfg.GetInt("Emu.RewindMemory")) << 20;
+    settings.Compress = globalCfg.GetBool("Emu.RewindCompress");
+    settings.Interval = globalCfg.GetInt("Emu.RewindInterval");
+    rewindBuffer.Configure(settings);
+
+    rewindSpeed = globalCfg.GetInt("Emu.RewindSpeed");
+    rewindSpeedUp = globalCfg.GetBool("Emu.RewindSpeedUp");
+}
+
+bool EmuInstance::rewindAvailable()
+{
+    // going back in time would desync the other players
+    return numEmuInstances() < 2 && MPInterface::GetType() == MPInterface_Local;
+}
+
+bool EmuInstance::rewindCheck()
+{
+    if (!rewindBuffer.Enabled())
+        osdAddMessage(0xFFA0A0, "Rewind is off (see System > Rewind)");
+    else if (!rewindAvailable())
+        osdAddMessage(0xFFA0A0, "Rewind is not available in multiplayer");
+    else
+        return true;
+
+    return false;
+}
+
+void EmuInstance::rewindShowStatus(u32 speed)
+{
+    const u64 seconds = rewindBuffer.FramesAvailable() / kFramesPerSecond;
+    const std::pair<u64, u32> status {seconds, speed};
+    if (status == rewindStatus) return;
+    rewindStatus = status;
+
+    const std::string label = speed ? ("Rewind " + std::to_string(speed) + "x") : "Rewind";
+    osdUpdateMessage(kRewindOSDTag, 0xFFFFFF, "%s: %d:%02d left (%d MB used)", label.c_str(),
+                     (int)(seconds / 60), (int)(seconds % 60), (int)(rewindBuffer.MemoryUsed() >> 20));
+}
+
+// to be called before every frame
+// when rewinding, this goes back to an older state, and the frame that follows it gets displayed
+void EmuInstance::rewindProcess()
+{
+    const auto dostate = [this](Savestate* state) { return nds->DoSavestate(state); };
+    const auto now = std::chrono::steady_clock::now();
+
+    if (hotkeyPressed(HK_Rewind) && !rewindActive && rewindCheck())
+    {
+        rewindActive = true;
+        rewindPos = rewindBuffer.CurrentFrame();
+        rewindTime = 0;
+        rewindLag = 0;
+        rewindLastFrame = now;
+        rewindStatus = {UINT64_MAX, 0};
+        audioMutedByRewind = true;
+
+        // every state we load would make the JIT start over, and most of what gets rendered would never be shown
+        nds->SetJITSuspended(true);
+        nds->GPU.GetRenderer().SetDeferred3D(true);
+    }
+
+    if (rewindActive)
+    {
+        // if we can't display as many frames as we should, go back further each time to make up for it
+        const double frametime = 1.0 / std::min(curFPS, targetFPS);
+        double elapsed = std::chrono::duration<double>(now - rewindLastFrame).count();
+        if (elapsed > 0.25) elapsed = frametime; // the emulation was likely paused
+        rewindLastFrame = now;
+        rewindTime += elapsed;
+
+        rewindLag = std::clamp(rewindLag + (elapsed / frametime) - 1.0, -1.0, 8.0);
+        const u32 steps = 1 + ((rewindLag >= 1.0) ? u32(rewindLag) : 0);
+        rewindLag -= steps - 1;
+
+        u32 speed = rewindSpeed;
+        if (rewindSpeedUp)
+            speed *= (rewindTime < 3.0) ? 1 : (rewindTime < 6.0) ? 2 : 4;
+
+        rewindPos -= std::min<u64>(rewindPos, u64(speed) * steps);
+
+        if (!hotkeyDown(HK_Rewind))
+        {
+            rewindStop();
+        }
+        else if (!rewindAvailable() || !rewindBuffer.GoTo(rewindPos, dostate))
+        {
+            rewindStop();
+            osdAddMessage(0xFFA0A0, "Nothing to rewind to");
+        }
+        else
+        {
+            rewindShowStatus(speed);
+        }
+    }
+    else if (hotkeyPressed(HK_RewindJump) && rewindCheck())
+    {
+        const u64 frame = rewindBuffer.CurrentFrame();
+        rewindStatus = {UINT64_MAX, 0};
+        if (rewindBuffer.GoTo((frame > kFramesPerSecond) ? (frame - kFramesPerSecond) : 0, dostate))
+            rewindShowStatus(0);
+        else
+            osdAddMessage(0xFFA0A0, "Nothing to rewind to");
+    }
+}
+
+void EmuInstance::rewindStop()
+{
+    rewindActive = false;
+    nds->SetJITSuspended(false);
+    nds->GPU.GetRenderer().SetDeferred3D(false);
+    audioMutedByRewind = false;
+}
+
+void EmuInstance::rewindFrameDone()
+{
+    if (!rewindBuffer.Enabled()) return;
+
+    if (!rewindAvailable())
+    {
+        rewindBuffer.Clear();
+        return;
+    }
+
+    rewindBuffer.FrameDone([this](Savestate* state) { return nds->DoSavestate(state); });
 }
 
 
