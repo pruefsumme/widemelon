@@ -31,6 +31,7 @@
 #include "Window.h"
 #include "Config.h"
 #include "SaveManager.h"
+#include "AudioStretch.h"
 #include "RewindBuffer.h"
 
 class PhoneBridgeManager;
@@ -253,7 +254,7 @@ private:
     void micLoadWav(const std::string& name);
     void setupMicInputData();
 
-    int audioGetNumSamplesOut(int outlen);
+    void audioFrameDone();
     static void audioCallback(void* data, Uint8* stream, int len);
 
     int micGetNumSamplesIn(int inlen);
@@ -344,7 +345,10 @@ private:
     SDL_AudioDeviceID audioDevice;
     int audioFreq;
     int audioBufSize;
-    float audioSampleFrac;
+    AudioStretch audioStretch;   // the four of these are protected by audioSyncLock
+    bool audioStretchOn;         // the emulation isn't running at its normal speed
+    bool audioStretchPlaying;    // audioStretch is what is being played right now
+    int audioStretchWait;
     bool audioMutedToggle;
     bool audioMutedByFastForward;
     bool audioMutedByRewind;
