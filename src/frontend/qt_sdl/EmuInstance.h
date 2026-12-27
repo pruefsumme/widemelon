@@ -385,6 +385,7 @@ private:
     int joyMapping[12];
     int hkKeyMapping[HK_MAX];
     int hkJoyMapping[HK_MAX];
+    quint32 hotkeyHeldKey[HK_MAX] = {}; // the key that is holding down each hotkey
 
     int joystickID;
     SDL_Joystick* joystick;
